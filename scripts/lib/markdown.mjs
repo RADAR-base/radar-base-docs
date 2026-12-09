@@ -58,23 +58,45 @@ function splitFrontMatter(content) {
   return {data, body: content.slice(match[0].length)};
 }
 
-function humanizeFilename(relPath) {
-  const base = path.basename(relPath, path.extname(relPath));
-  const spaced = base.replace(/[-_]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+/** `kafka-connect_jdbc` -> `Kafka connect jdbc` */
+export function humanize(name) {
+  const spaced = name.replace(/[-_]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
+/** Filenames that stand for their directory rather than describing their own content. */
+const INDEX_NAMES = new Set(['readme', 'index']);
+
+export function isIndexName(name) {
+  return INDEX_NAMES.has(name.toLowerCase());
+}
+
 /**
- * Reads the leading `# Heading` to use as the page title, leaving it in the body.
+ * Title for a page that has none of its own. A README is named after the directory it
+ * introduces, since a sidebar full of entries called "README" tells the reader nothing.
+ */
+function titleFromPath(relPath, sourceDir) {
+  const base = path.basename(relPath, path.extname(relPath));
+  const dir = path.posix.basename(sourceDir ?? '');
+  if (isIndexName(base) && dir && dir !== '.') return humanize(dir);
+  return humanize(base);
+}
+
+/**
+ * Reads the leading heading to use as the page title, leaving it in the body. Both ATX
+ * (`# Title`) and setext (`Title` underlined with `===`) headings count, matching what
+ * Docusaurus itself recognises as a content title.
  *
  * Docusaurus only renders the front-matter title as a heading when the body does not
  * already open with one, so this does not produce a duplicate — and keeping it means
  * a page's own table of contents, which links to `#that-heading`, still resolves.
  */
 function leadingHeading(body) {
-  const match = /^\s*#\s+(.+?)\s*$/m.exec(body);
-  if (!match || body.slice(0, match.index).trim() !== '') return null;
-  return match[1].trim();
+  const trimmed = body.trimStart();
+  const atx = /^#[ \t]+(.+?)[ \t]*(?:\r?\n|$)/.exec(trimmed);
+  if (atx) return atx[1].trim() || null;
+  const setext = /^([^\r\n]*\S[^\r\n]*)\r?\n=+[ \t]*(?:\r?\n|$)/.exec(trimmed);
+  return setext ? setext[1].trim() : null;
 }
 
 /** Approximates GitHub's heading-to-anchor rule, enough to recognise self-links. */
@@ -166,7 +188,8 @@ function serialize(frontMatter, body) {
 
 /**
  * Produces the final file contents for one published markdown page: existing front
- * matter is preserved, anything missing is inferred.
+ * matter is preserved, anything missing is inferred. Returns the contents along with
+ * the title chosen, which the sidebar uses to label the categories pages introduce.
  *
  * @param {object} args
  * @param {string} args.relPath    Path of the source file, relative to its docs folder.
@@ -187,7 +210,7 @@ export function normalizeMarkdown({
   const {data, body} = splitFrontMatter(content);
 
   const heading = leadingHeading(body);
-  const title = data.title ?? titleOverride ?? heading ?? humanizeFilename(relPath);
+  const title = data.title ?? titleOverride ?? heading ?? titleFromPath(relPath, sourceDir);
 
   const workingBody = rewriteLinks({
     body,
@@ -198,7 +221,7 @@ export function normalizeMarkdown({
     titleAnchor: heading ? headingAnchor(heading) : null,
   });
 
-  return serialize(
+  const rendered = serialize(
     {
       ...data,
       title,
@@ -209,6 +232,7 @@ export function normalizeMarkdown({
     },
     workingBody,
   );
+  return {content: rendered, title};
 }
 
 /**

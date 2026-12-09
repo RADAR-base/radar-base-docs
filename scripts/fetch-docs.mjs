@@ -273,21 +273,19 @@ function renderDocs({checkoutDir, outputDir, repo, manifest, docsPaths, ref, edi
     }
 
     const encodedSource = repoPath.split('/').map(encodeURIComponent).join('/');
-    fs.writeFileSync(
-      target,
-      normalizeMarkdown({
-        content: fs.readFileSync(absolute, 'utf8'),
-        relPath,
-        slugPath,
-        sourceDir: path.posix.dirname(repoPath),
-        slugMap,
-        blobBaseUrl,
-        editUrl: editBaseUrl ? `${editBaseUrl}/${encodedSource}` : `${blobBaseUrl}/${encodedSource}`,
-        sidebarPosition: entry.position,
-        titleOverride: entry.title,
-      }),
-    );
-    docs.push({relPath, repoPath, slugPath, docId: docIdFor(slugPath)});
+    const {content, title} = normalizeMarkdown({
+      content: fs.readFileSync(absolute, 'utf8'),
+      relPath,
+      slugPath,
+      sourceDir: path.posix.dirname(repoPath),
+      slugMap,
+      blobBaseUrl,
+      editUrl: editBaseUrl ? `${editBaseUrl}/${encodedSource}` : `${blobBaseUrl}/${encodedSource}`,
+      sidebarPosition: entry.position,
+      titleOverride: entry.title,
+    });
+    fs.writeFileSync(target, content);
+    docs.push({relPath, repoPath, slugPath, title, docId: docIdFor(slugPath)});
   }
 
   if (docs.length === 0) throw new Error(`no publishable markdown at ${ref}`);
